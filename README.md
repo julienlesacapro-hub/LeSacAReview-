@@ -104,6 +104,16 @@ Ouvrir une revue (clic sur la carte) ou cliquer sur **Points SIGAPS** sur la car
 - Sources : **MERRI** — DGOS, « Modalités de calcul – Indicateurs Dotations Socle 2025 » (février 2025), tableaux 1 à 6 ; vade-mecum SIGAPS du CHU de Nîmes (avril 2025) ; exemples repris dans `tests/test.mjs`. **Ancien calcul** — numérateur de la formule officielle, et calculateur de these-medecine.fr (source secondaire : aucun document officiel antérieur à 2021 consulté).
 - Limites : seules les publications référencées MEDLINE (types Journal Article, Review, Editorial pour les MERRI) sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue ; les co-premiers / co-derniers auteurs ne sont pas pris en compte ; calcul indicatif, pas le score validé dans SIGAPS. L'Académie des sciences recommande de ne pas utiliser le score SIGAPS pour évaluer des dossiers individuels de recrutement ou de promotion.
 
+### Simulation en euros
+
+Sous le calculateur, le volet **Simulation en euros** (replié par défaut ; vos réglages sont mémorisés sur l'appareil) calcule pour l'auteur choisi :
+- **Dotation MERRI annuelle** = points MERRI de l'auteur × valeur du point SIGAPS ;
+- **Dotation d'excellence annuelle** = part de l'auteur (coefficient ÷ somme) × points d'excellence × valeur du point d'excellence ;
+- **Dotation totale** = 4 × dotation MERRI annuelle + 3 × dotation d'excellence annuelle ;
+- **Rétribution annuelle** = % × dotation MERRI annuelle ; **rétribution totale** = % × dotation totale.
+
+Vérifié (DGOS, « compartiment d'excellence des publications » 2025, § 6) : excellence selon le percentile de citations **de l'article** (iCite) : Top 20 % = 1 point, Top 10 % = 3, Top 1 % = 8, répartis par la même règle fractionnaire que les points MERRI. Non vérifié, à renseigner : la **valeur du point** (fixée chaque année ; défauts 5 618 € et 1 853 € repris du calculateur these-medecine.fr), le **% de rétribution** (politique de l'établissement ; 10 % par défaut, arbitraire) et les durées de 4 ans / 3 ans (these-medecine.fr ; la DGOS retient les publications des 4 dernières années, et n-2 à n-4 pour l'excellence).
+
 ## Droits d'auteur
 
 © 2026 LESACA Julien – Tous droits réservés. Voir [`LICENSE`](LICENSE) : code, logo et documentation de LeSacAReview ; les Impact Factors (Clarivate / SIGAPS) et les bibliothèques de `vendor/` restent soumis à leurs propres conditions.

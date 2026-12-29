@@ -345,6 +345,22 @@ export function positionLabel(pos, n) {
   return pos + 'e auteur';
 }
 
+// ---------- Simulation en euros ----------
+// Excellence (DGOS, compartiment d'excellence 2025, § 6) : selon le percentile de citations de l'ARTICLE (iCite) :
+// Top 20 % = 1 point, Top 10 % = 3 points (1 + 2), Top 1 % = 8 points (1 + 2 + 5), répartis par la même règle fractionnaire.
+export const EXCELLENCE = { none: 0, top20: 1, top10: 3, top1: 8 };
+// Durées d'après le calculateur these-medecine.fr (source secondaire) : dotation « publications » sur 4 ans, excellence sur 3 ans.
+export const YEARS_MERRI = 4;
+export const YEARS_EXCELLENCE = 3;
+
+/** share = coefficient de position / somme des coefficients ; points = points MERRI de l'auteur. */
+export function merriEuros({ points, share, pointValue, exPoints, exValue, retrib }) {
+  const annual = points * pointValue;
+  const excAnnual = share * exPoints * exValue;
+  const total = YEARS_MERRI * annual + YEARS_EXCELLENCE * excAnnual;
+  return { annual, excAnnual, total, retribAnnual: (annual * retrib) / 100, retribTotal: (total * retrib) / 100 };
+}
+
 // ---------- Recherche ----------
 const stem = (w) => {
   let s = norm(w);

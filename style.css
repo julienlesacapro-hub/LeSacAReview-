@@ -288,3 +288,10 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 max(16px, env(safe-area-ins
 .calc-res .calc-formula { font-size: .82rem; }
 .calc-note b { color: var(--text); }
 @media (max-width: 430px) { .calc-two { grid-template-columns: 1fr; } }
+.calc-eur { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.calc-eur summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.calc-eur .calc-grid { margin-top: 10px; }
+.eur-tab { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .94rem; }
+.eur-tab th, .eur-tab td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.eur-tab td { text-align: right; font-weight: 700; white-space: nowrap; }
+.eur-tab small { display: block; color: var(--muted); font-weight: 400; font-size: .76rem; }

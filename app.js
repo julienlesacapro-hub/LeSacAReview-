@@ -1,5 +1,5 @@
 // © 2026 LESACA Julien – Tous droits réservés.
-import { RANKS, WEIGHTS, positionCoefs, sigapsPoints, positionLabel, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
+import { RANKS, WEIGHTS, EXCELLENCE, YEARS_MERRI, YEARS_EXCELLENCE, merriEuros, positionCoefs, sigapsPoints, positionLabel, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
 import { LEXIQUE } from './lexique.js';
 import { CONFIG } from './config.js';
 
@@ -257,6 +257,7 @@ function openDetail({ j, ref }, toCalc) {
     <h3>Fiche</h3>
     <dl class="kv">${kv('Domaine(s)', j.dm.join(' · '))}${kv('Thématique(s)', j.th.join(' · '))}${kv('Indexation MEDLINE', j.st === 'CI' ? 'CI – indexée' : j.st === 'NCI' ? 'NCI – non indexée actuellement' : j.st)}${kv('Édition JCR', j.ed)}${kv('Disciplines WoS', j.dc)}${kv('ISSN', j.is)}${kv('eISSN', j.es)}${kv('NLMid', j.i)}${Object.entries(j.x || {}).map(([k, v]) => kv(k, v)).join('')}${kv('Vérification', j.vf)}${kv('Remarques', j.rm)}${kv('Sources', urlify(j.src), true)}</dl>`;
   $('#detail').showModal();
+  $('#eur-ex').value = eurPrefs().ex;
   updateCalc();
   if (toCalc) $('#calc').scrollIntoView({ block: 'center' });
 }
@@ -264,6 +265,10 @@ function openDetail({ j, ref }, toCalc) {
 
 // ---------- Calculateur de points SIGAPS ----------
 const fmt2 = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const EUR_DEFAULTS = { pt: 5618, exv: 1853, ret: 10, ex: 'none', open: false };
+const eurPrefs = () => ({ ...EUR_DEFAULTS, ...ls.get('eur', {}) });
+const fmtEur = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 
 function calcBlock(j, ref) {
   // catégories proposées : une par année disponible pour la revue, puis choix libre
@@ -280,6 +285,17 @@ function calcBlock(j, ref) {
       <label class="field">Rang de l'auteur<select id="calc-pos"></select></label>
     </div>
     <div id="calc-out" class="calc-out" aria-live="polite"></div>
+    <details class="calc-eur" ${eurPrefs().open ? 'open' : ''}>
+      <summary>Simulation en euros (dotation MERRI, excellence, rétribution)</summary>
+      <div class="calc-grid">
+        <label class="field">Valeur du point SIGAPS (€)<input id="eur-pt" type="number" min="0" step="10" value="${eurPrefs().pt}" inputmode="decimal"></label>
+        <label class="field">Excellence de l'article (citations)<select id="eur-ex">
+          <option value="none">Aucune</option><option value="top20">Top 20 % (1 pt)</option><option value="top10">Top 10 % (3 pts)</option><option value="top1">Top 1 % (8 pts)</option></select></label>
+        <label class="field">Valeur du point d'excellence (€)<input id="eur-exv" type="number" min="0" step="10" value="${eurPrefs().exv}" inputmode="decimal"></label>
+        <label class="field">Rétribution (% de la dotation)<input id="eur-ret" type="number" min="0" max="100" step="1" value="${eurPrefs().ret}" inputmode="decimal"></label>
+      </div>
+      <div id="eur-out" class="eur-out"></div>
+    </details>
   </div>`;
 }
 
@@ -324,9 +340,28 @@ function updateCalc() {
     <p class="calc-note"><b>MERRI</b> (vérifié) : points = pondération × coefficient de position ÷ somme des coefficients de tous les auteurs ; la somme des points de tous les auteurs d'un article vaut la pondération de la revue. Sources : DGOS, modalités Dotations Socle 2025 (tableaux 1 à 6) ; vade-mecum SIGAPS, CHU de Nîmes (avril 2025).<br>
     <b>Carrière universitaire</b> (ancien calcul) : pondération × coefficient de position, sans division par la somme des coefficients (même barème de positions, avant-dernier auteur à 3 à partir de 6 auteurs). C'est le numérateur de la formule officielle et c'est le calcul appliqué par le calculateur de these-medecine.fr (source secondaire : je n'ai pas pu consulter de document officiel antérieur à 2021). À confronter avec le barème de votre commission (CNU, faculté).<br>
     Seules les publications référencées MEDLINE sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue. Calcul indicatif, pas le score validé dans SIGAPS.</p>`;
+  updateEur(r, pos);
+}
+
+function updateEur(r, pos) {
+  const num = (id) => Math.max(0, +$(id).value || 0);
+  const prefs = { pt: num('#eur-pt'), exv: num('#eur-exv'), ret: Math.min(100, num('#eur-ret')), ex: $('#eur-ex').value, open: $('.calc-eur').open };
+  ls.set('eur', prefs);
+  const exPoints = EXCELLENCE[prefs.ex];
+  const e = merriEuros({ points: r.points, share: r.coef / r.sum, pointValue: prefs.pt, exPoints, exValue: prefs.exv, retrib: prefs.ret });
+  const row = (label, val, hint) => `<tr><th>${label}${hint ? `<small>${hint}</small>` : ''}</th><td>${fmtEur(val)}</td></tr>`;
+  $('#eur-out').innerHTML = `<table class="eur-tab"><tbody>
+    ${row('Dotation MERRI annuelle', e.annual, `${fmt2(r.points)} pt × ${prefs.pt.toLocaleString('fr-FR')} €`)}
+    ${exPoints ? row('Dotation d\'excellence annuelle', e.excAnnual, `${fmt2(r.coef / r.sum)} × ${exPoints} pts × ${prefs.exv.toLocaleString('fr-FR')} €`) : ''}
+    ${row('Dotation totale', e.total, `${YEARS_MERRI} ans de dotation MERRI${exPoints ? ` + ${YEARS_EXCELLENCE} ans d'excellence` : ''}`)}
+    ${row('Rétribution annuelle', e.retribAnnual, `${prefs.ret} % de la dotation MERRI annuelle`)}
+    ${row('Rétribution totale', e.retribTotal, `${prefs.ret} % de la dotation totale`)}
+    </tbody></table>
+    <p class="calc-note">Pour l'ensemble des auteurs de l'article, la dotation MERRI annuelle représente ${r.weight} pts × ${prefs.pt.toLocaleString('fr-FR')} € = ${fmtEur(r.weight * prefs.pt)}, répartie selon les parts de chaque auteur (puis par établissement). <b>Hypothèses à adapter</b> : la valeur du point est fixée chaque année et n'est pas donnée par les documents DGOS consultés (valeurs par défaut reprises du calculateur these-medecine.fr, non vérifiées : 5 618 € le point, 1 853 € le point d'excellence) ; le % de rétribution dépend de la politique de votre établissement (10 % par défaut, arbitraire). Excellence (DGOS, compartiment d'excellence 2025) : Top 20 % = 1 pt, Top 10 % = 3 pts, Top 1 % = 8 pts selon le percentile de citations <i>de l'article</i> (iCite), quelle que soit la revue, partagés par la même règle fractionnaire. Durées (4 ans de dotation publications, 3 ans d'excellence) : d'après these-medecine.fr (source secondaire ; la DGOS retient les publications des 4 dernières années, et n-2 à n-4 pour l'excellence). La rétribution annuelle porte sur la dotation MERRI annuelle seule, comme dans ce calculateur.</p>`;
 }
 
 $('#detail').addEventListener('input', (e) => { if (e.target.closest('#calc')) updateCalc(); });
+$('#detail').addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.calc-eur')) updateCalc(); }, true);
 $('#detail').addEventListener('change', (e) => { if (e.target.closest('#calc')) updateCalc(); });
 
 // ---------- Filtres ----------
