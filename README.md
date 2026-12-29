@@ -92,13 +92,17 @@ Ne jamais déposer le classeur sur GitHub (Impact Factors Clarivate) : les fichi
 
 ## Calculer les points SIGAPS d'un article
 
-Ouvrir une revue (clic sur la carte) ou cliquer sur **Points SIGAPS** sur la carte, puis renseigner le **nombre d'auteurs**, le **rang de l'auteur** (1er, 2e, …, avant-dernier, dernier) et, si besoin, la **catégorie** (par défaut le dernier rang connu de la revue ; une catégorie par année est proposée, ou un choix libre A+ → NC). L'appli affiche les points, le détail du calcul et le tableau des points de tous les rangs.
+Ouvrir une revue (clic sur la carte) ou cliquer sur **Points SIGAPS** sur la carte, puis renseigner le **nombre d'auteurs**, le **rang de l'auteur** (1er, 2e, …, avant-dernier, dernier) et, si besoin, la **catégorie** (par défaut le dernier rang connu de la revue ; une catégorie par année est proposée, ou un choix libre A+ → NC). L'appli affiche **les deux calculs côte à côte**, le détail et le tableau des points de chaque rang :
 
-Règle appliquée (score fractionnaire, depuis 2021) : **points = pondération de la catégorie × coefficient de position ÷ somme des coefficients de tous les auteurs**.
+| Calcul | Formule | Usage |
+|---|---|---|
+| **Crédits MERRI** (score fractionnaire, depuis 2021) | pondération × coefficient de position ÷ somme des coefficients de tous les auteurs | dotation MERRI ; la somme des points des auteurs = pondération de la revue |
+| **Carrière universitaire** (ancien calcul, non fractionné) | pondération × coefficient de position | commissions de carrière (CNU, faculté) : à confronter à leur barème |
+
 - Pondération : A+ 14, A 8, B 6, C 4, D 3, E 2, NC 1.
-- Coefficients : 1er auteur 4, 2e 3, 3e 2, avant-dernier 3 (pris en compte à partir de 6 auteurs), dernier 4, autres 1. Selon le nombre d'auteurs : 1 auteur → [4] ; 2 → [4, 4] ; 3 → [4, 3, 4] ; 4 → [4, 3, 2, 4] ; 5 → [4, 3, 2, 1, 4] ; n ≥ 6 → [4, 3, 2, 1…1, 3, 4] (somme 11 + n).
-- Sources : DGOS, « Modalités de calcul – Indicateurs Dotations Socle 2025 » (février 2025), tableaux 1 à 6 ; vade-mecum SIGAPS du CHU de Nîmes (avril 2025). Les exemples de ces documents sont repris dans `tests/test.mjs`.
-- Limites : seules les publications référencées MEDLINE (types Journal Article, Review, Editorial pour les MERRI) sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue (elle peut différer de celle d'une autre année) ; les co-premiers / co-derniers auteurs ne sont pas pris en compte par la DGOS ; le résultat est un calcul indicatif pour un auteur, pas le score validé dans SIGAPS.
+- Coefficients : 1er auteur 4, 2e 3, 3e 2, avant-dernier 3 (à partir de 6 auteurs), dernier 4, autres 1. Selon le nombre d'auteurs : 1 → [4] ; 2 → [4, 4] ; 3 → [4, 3, 4] ; 4 → [4, 3, 2, 4] ; 5 → [4, 3, 2, 1, 4] ; n ≥ 6 → [4, 3, 2, 1…1, 3, 4] (somme 11 + n).
+- Sources : **MERRI** — DGOS, « Modalités de calcul – Indicateurs Dotations Socle 2025 » (février 2025), tableaux 1 à 6 ; vade-mecum SIGAPS du CHU de Nîmes (avril 2025) ; exemples repris dans `tests/test.mjs`. **Ancien calcul** — numérateur de la formule officielle, et calculateur de these-medecine.fr (source secondaire : aucun document officiel antérieur à 2021 consulté).
+- Limites : seules les publications référencées MEDLINE (types Journal Article, Review, Editorial pour les MERRI) sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue ; les co-premiers / co-derniers auteurs ne sont pas pris en compte ; calcul indicatif, pas le score validé dans SIGAPS. L'Académie des sciences recommande de ne pas utiliser le score SIGAPS pour évaluer des dossiers individuels de recrutement ou de promotion.
 
 ## Droits d'auteur
 

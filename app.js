@@ -302,14 +302,28 @@ function updateCalc() {
   const r = sigapsPoints(cat, n, pos);
   const coefs = positionCoefs(n);
   const rows = n <= 12 ? coefs.map((c, i) => [i + 1, c]) : null;
+  const pts = (v) => (v >= 10 ? v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : fmt2(v));
   $('#calc-out').innerHTML = `
-    <div class="calc-main"><span class="calc-pts">${fmt2(r.points)}</span><span class="calc-unit">point${r.points >= 2 ? 's' : ''} SIGAPS</span></div>
-    <p class="calc-formula">${r.weight} (catégorie ${cat}) × ${r.coef} (${positionLabel(pos, n).toLowerCase()}) ÷ ${r.sum} (somme des coefficients des ${n} auteur${n > 1 ? 's' : ''}) = <b>${fmt2(r.points)}</b></p>
-    <p class="calc-brut">Sans fractionnement (ancien mode de calcul) : ${r.weight} × ${r.coef} = ${r.brut} points.</p>
+    <div class="calc-two">
+      <section class="calc-res merri">
+        <h4>Crédits MERRI</h4>
+        <div class="calc-main"><span class="calc-pts">${fmt2(r.points)}</span><span class="calc-unit">pt${r.points >= 2 ? 's' : ''}</span></div>
+        <p class="calc-formula">Score fractionnaire (depuis 2021) :<br>${r.weight} × ${r.coef} ÷ ${r.sum} = <b>${fmt2(r.points)}</b></p>
+      </section>
+      <section class="calc-res carriere">
+        <h4>Carrière universitaire</h4>
+        <div class="calc-main"><span class="calc-pts">${pts(r.brut)}</span><span class="calc-unit">pt${r.brut >= 2 ? 's' : ''}</span></div>
+        <p class="calc-formula">Ancien calcul, non fractionné :<br>${r.weight} × ${r.coef} = <b>${r.brut}</b></p>
+      </section>
+    </div>
+    <p class="calc-formula">Catégorie ${cat} = ${r.weight} pts ; ${positionLabel(pos, n).toLowerCase()} = coefficient ${r.coef} ; somme des coefficients des ${n} auteur${n > 1 ? 's' : ''} = ${r.sum}.</p>
     ${rows ? `<table class="hist calc-tab"><thead><tr><th>Rang</th>${rows.map(([p]) => `<th>${p}</th>`).join('')}</tr></thead><tbody>
       <tr><th>Coef.</th>${rows.map(([, c]) => `<td>${c}</td>`).join('')}</tr>
-      <tr><th>Points</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${fmt2((r.weight * c) / r.sum)}</td>`).join('')}</tr></tbody></table>` : ''}
-    <p class="calc-note">Règle : score fractionnaire (depuis 2021) = pondération de la catégorie × coefficient de position ÷ somme des coefficients. Positions : 1er 4, 2e 3, 3e 2, avant-dernier 3 (à partir de 6 auteurs), dernier 4, autres 1. Sources : DGOS, modalités Dotations Socle 2025 ; vade-mecum SIGAPS, CHU de Nîmes (avril 2025). Seules les publications référencées MEDLINE sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue.</p>`;
+      <tr><th>MERRI</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${fmt2((r.weight * c) / r.sum)}</td>`).join('')}</tr>
+      <tr><th>Carrière</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${r.weight * c}</td>`).join('')}</tr></tbody></table>` : ''}
+    <p class="calc-note"><b>MERRI</b> (vérifié) : points = pondération × coefficient de position ÷ somme des coefficients de tous les auteurs ; la somme des points de tous les auteurs d'un article vaut la pondération de la revue. Sources : DGOS, modalités Dotations Socle 2025 (tableaux 1 à 6) ; vade-mecum SIGAPS, CHU de Nîmes (avril 2025).<br>
+    <b>Carrière universitaire</b> (ancien calcul) : pondération × coefficient de position, sans division par la somme des coefficients (même barème de positions, avant-dernier auteur à 3 à partir de 6 auteurs). C'est le numérateur de la formule officielle et c'est le calcul appliqué par le calculateur de these-medecine.fr (source secondaire : je n'ai pas pu consulter de document officiel antérieur à 2021). À confronter avec le barème de votre commission (CNU, faculté).<br>
+    Seules les publications référencées MEDLINE sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue. Calcul indicatif, pas le score validé dans SIGAPS.</p>`;
 }
 
 $('#detail').addEventListener('input', (e) => { if (e.target.closest('#calc')) updateCalc(); });
