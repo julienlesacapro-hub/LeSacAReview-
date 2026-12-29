@@ -306,6 +306,45 @@ export function compareRef(a, b) {
   return a.j.t.localeCompare(b.j.t, 'en', { sensitivity: 'base' });
 }
 
+// ---------- Points SIGAPS (score fractionnaire) ----------
+// Sources : DGOS, « Modalités de calcul – Indicateurs Dotations Socle 2025 » (février 2025), tableaux 1 à 6 ;
+// vade-mecum SIGAPS du CHU de Nîmes (avril 2025).
+//   score = pondération de la catégorie × coefficient de position / somme des coefficients de tous les auteurs
+export const WEIGHTS = { 'A+': 14, A: 8, B: 6, C: 4, D: 3, E: 2, NC: 1 };
+
+/** Coefficients de position (tableau 3) pour un article à n auteurs, dans l'ordre des signataires. */
+export function positionCoefs(n) {
+  n = Math.max(1, Math.floor(n));
+  if (n === 1) return [4];
+  if (n === 2) return [4, 4];
+  if (n === 3) return [4, 3, 4];
+  if (n === 4) return [4, 3, 2, 4];
+  if (n === 5) return [4, 3, 2, 1, 4];
+  // 6 auteurs et plus : 1er 4, 2e 3, 3e 2, autres 1, avant-dernier 3 (à partir de 6 auteurs), dernier 4
+  const c = new Array(n).fill(1);
+  c[0] = 4; c[1] = 3; c[2] = 2; c[n - 2] = 3; c[n - 1] = 4;
+  return c;
+}
+
+/** Points SIGAPS de l'auteur en position `pos` (1 = premier) pour un article à `n` auteurs dans une revue de catégorie `cat`. */
+export function sigapsPoints(cat, n, pos) {
+  const weight = WEIGHTS[cat];
+  if (weight == null) throw new Error('catégorie inconnue : ' + cat);
+  const coefs = positionCoefs(n);
+  if (!(pos >= 1 && pos <= coefs.length)) throw new Error('position hors de 1..' + coefs.length);
+  const coef = coefs[pos - 1];
+  const sum = coefs.reduce((a, b) => a + b, 0);
+  return { weight, coef, sum, points: (weight * coef) / sum, brut: weight * coef };
+}
+
+/** Intitulé de la position d'un auteur. */
+export function positionLabel(pos, n) {
+  if (pos === 1) return n === 1 ? 'Auteur unique' : '1er auteur';
+  if (pos === n) return 'Dernier auteur';
+  if (n >= 6 && pos === n - 1) return 'Avant-dernier auteur';
+  return pos + 'e auteur';
+}
+
 // ---------- Recherche ----------
 const stem = (w) => {
   let s = norm(w);

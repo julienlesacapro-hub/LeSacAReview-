@@ -1,5 +1,5 @@
 // © 2026 LESACA Julien – Tous droits réservés.
-import { RANKS, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
+import { RANKS, WEIGHTS, positionCoefs, sigapsPoints, positionLabel, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
 import { LEXIQUE } from './lexique.js';
 import { CONFIG } from './config.js';
 
@@ -224,17 +224,18 @@ function card({ j, ref }, n) {
       ${fullTitle(j) ? `<p class="full">${esc(fullTitle(j))}</p>` : ''}
       ${doms ? `<p class="sub">${esc(doms)}</p>` : ''}
       <div class="badges">${subBadge(j)}${j.st ? `<span class="tag" title="${j.st === 'CI' ? 'Indexée MEDLINE' : j.st === 'NCI' ? 'Non indexée MEDLINE actuellement' : ''}">${esc(j.st)}</span>` : ''}${j.ed ? `<span class="tag">${esc(j.ed)}</span>` : ''}</div></div>
-    <div class="go">${goButton(j)}</div>
+    <div class="go">${goButton(j)}<button class="btn ghost calc-btn" type="button" data-calc title="Calculer les points SIGAPS d'un article dans cette revue">Points SIGAPS</button></div>
   </li>`;
 }
 
 $('#list').addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
   const li = e.target.closest('.card');
-  if (li) openDetail(S.rows[+li.dataset.n]);
+  if (li) openDetail(S.rows[+li.dataset.n], !!e.target.closest('[data-calc]'));
 });
 
-function openDetail({ j, ref }) {
+function openDetail({ j, ref }, toCalc) {
+  S.detail = { j, ref };
   const yrs = S.data.years;
   const kv = (k, v, raw) => (v ? `<dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd>` : '');
   const urlify = (t) => esc(t).replace(/(https?:\/\/[^\s;]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -248,6 +249,7 @@ function openDetail({ j, ref }) {
       <div class="sub">IF ${fmtIF(ref.if)}${ref.year ? ' · ' + ref.year : ''}</div></div></div>
     <div class="badges" style="margin-top:12px">${subBadge(j)}${j.st ? `<span class="tag">${esc(j.st)}</span>` : ''}${j.ed ? `<span class="tag">${esc(j.ed)}</span>` : ''}</div>
     <div class="d-actions go">${goButton(j)}${j.li && j.i ? `<a class="btn nlm" href="${NLM(j.i)}" target="_blank" rel="noopener noreferrer">Fiche NLM ${EXT}</a>` : ''}</div>
+    <h3 id="calc-h">Points SIGAPS</h3>${calcBlock(j, ref)}
     <h3>Historique</h3>${hist}
     ${estim ? '<p class="warnbox">Certaines informations de soumission / APC sont des estimations ou restent à vérifier : consultez le site de la revue avant de soumettre.</p>' : ''}
     <h3>Soumission &amp; publication</h3>
@@ -255,7 +257,63 @@ function openDetail({ j, ref }) {
     <h3>Fiche</h3>
     <dl class="kv">${kv('Domaine(s)', j.dm.join(' · '))}${kv('Thématique(s)', j.th.join(' · '))}${kv('Indexation MEDLINE', j.st === 'CI' ? 'CI – indexée' : j.st === 'NCI' ? 'NCI – non indexée actuellement' : j.st)}${kv('Édition JCR', j.ed)}${kv('Disciplines WoS', j.dc)}${kv('ISSN', j.is)}${kv('eISSN', j.es)}${kv('NLMid', j.i)}${Object.entries(j.x || {}).map(([k, v]) => kv(k, v)).join('')}${kv('Vérification', j.vf)}${kv('Remarques', j.rm)}${kv('Sources', urlify(j.src), true)}</dl>`;
   $('#detail').showModal();
+  updateCalc();
+  if (toCalc) $('#calc').scrollIntoView({ block: 'center' });
 }
+
+
+// ---------- Calculateur de points SIGAPS ----------
+const fmt2 = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function calcBlock(j, ref) {
+  // catégories proposées : une par année disponible pour la revue, puis choix libre
+  const opts = [];
+  [...S.data.years].reverse().forEach((y) => {
+    const c = j.y[y] && j.y[y][1];
+    if (c) opts.push(`<option value="${c}" ${ref.year === y && ref.cat === c ? 'selected' : ''}>Année ${y} : catégorie ${c} (${WEIGHTS[c]} pts)</option>`);
+  });
+  const manual = RANKS.map((c) => `<option value="${c}">${c} (${WEIGHTS[c]} pts)</option>`).join('');
+  return `<div id="calc" class="calc">
+    <div class="calc-grid">
+      <label class="field">Catégorie de la revue<select id="calc-cat">${opts.join('')}<optgroup label="Autre catégorie">${manual}</optgroup></select></label>
+      <label class="field">Nombre d'auteurs<input id="calc-n" type="number" min="1" max="500" step="1" value="${S.calcN || 6}" inputmode="numeric"></label>
+      <label class="field">Rang de l'auteur<select id="calc-pos"></select></label>
+    </div>
+    <div id="calc-out" class="calc-out" aria-live="polite"></div>
+  </div>`;
+}
+
+function updateCalc() {
+  const box = $('#calc');
+  if (!box) return;
+  let n = Math.floor(+$('#calc-n').value);
+  const posSel = $('#calc-pos');
+  if (!(n >= 1)) { $('#calc-out').innerHTML = '<p class="hint">Saisissez un nombre d\'auteurs (1 ou plus).</p>'; return; }
+  n = Math.min(n, 500);
+  S.calcN = n;
+  if (posSel.options.length !== n || posSel.dataset.n !== String(n)) {
+    const prev = +posSel.value || 1;
+    posSel.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${positionLabel(i + 1, n)}</option>`).join('');
+    posSel.dataset.n = String(n);
+    posSel.value = String(Math.min(prev, n));
+  }
+  const cat = $('#calc-cat').value;
+  const pos = +posSel.value;
+  const r = sigapsPoints(cat, n, pos);
+  const coefs = positionCoefs(n);
+  const rows = n <= 12 ? coefs.map((c, i) => [i + 1, c]) : null;
+  $('#calc-out').innerHTML = `
+    <div class="calc-main"><span class="calc-pts">${fmt2(r.points)}</span><span class="calc-unit">point${r.points >= 2 ? 's' : ''} SIGAPS</span></div>
+    <p class="calc-formula">${r.weight} (catégorie ${cat}) × ${r.coef} (${positionLabel(pos, n).toLowerCase()}) ÷ ${r.sum} (somme des coefficients des ${n} auteur${n > 1 ? 's' : ''}) = <b>${fmt2(r.points)}</b></p>
+    <p class="calc-brut">Sans fractionnement (ancien mode de calcul) : ${r.weight} × ${r.coef} = ${r.brut} points.</p>
+    ${rows ? `<table class="hist calc-tab"><thead><tr><th>Rang</th>${rows.map(([p]) => `<th>${p}</th>`).join('')}</tr></thead><tbody>
+      <tr><th>Coef.</th>${rows.map(([, c]) => `<td>${c}</td>`).join('')}</tr>
+      <tr><th>Points</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${fmt2((r.weight * c) / r.sum)}</td>`).join('')}</tr></tbody></table>` : ''}
+    <p class="calc-note">Règle : score fractionnaire (depuis 2021) = pondération de la catégorie × coefficient de position ÷ somme des coefficients. Positions : 1er 4, 2e 3, 3e 2, avant-dernier 3 (à partir de 6 auteurs), dernier 4, autres 1. Sources : DGOS, modalités Dotations Socle 2025 ; vade-mecum SIGAPS, CHU de Nîmes (avril 2025). Seules les publications référencées MEDLINE sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue.</p>`;
+}
+
+$('#detail').addEventListener('input', (e) => { if (e.target.closest('#calc')) updateCalc(); });
+$('#detail').addEventListener('change', (e) => { if (e.target.closest('#calc')) updateCalc(); });
 
 // ---------- Filtres ----------
 function pills(name, items, set, cls = '') {
