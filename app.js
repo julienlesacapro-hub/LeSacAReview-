@@ -1,5 +1,5 @@
 // © 2026 LESACA Julien – Tous droits réservés.
-import { RANKS, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
+import { RANKS, WEIGHTS, EXCELLENCE, YEARS_MERRI, YEARS_EXCELLENCE, merriEuros, positionCoefs, sigapsPoints, positionLabel, norm, deriveKey, encryptDataset, decryptDataset, packDataset, unpackDataset, parseWorkbook, buildIndex, searchIndices, refOf, compareRef, classifySub, classifyCase } from './core.js';
 import { LEXIQUE } from './lexique.js';
 import { CONFIG } from './config.js';
 
@@ -224,17 +224,18 @@ function card({ j, ref }, n) {
       ${fullTitle(j) ? `<p class="full">${esc(fullTitle(j))}</p>` : ''}
       ${doms ? `<p class="sub">${esc(doms)}</p>` : ''}
       <div class="badges">${subBadge(j)}${j.st ? `<span class="tag" title="${j.st === 'CI' ? 'Indexée MEDLINE' : j.st === 'NCI' ? 'Non indexée MEDLINE actuellement' : ''}">${esc(j.st)}</span>` : ''}${j.ed ? `<span class="tag">${esc(j.ed)}</span>` : ''}</div></div>
-    <div class="go">${goButton(j)}</div>
+    <div class="go">${goButton(j)}<button class="btn ghost calc-btn" type="button" data-calc title="Calculer les points SIGAPS d'un article dans cette revue">Points SIGAPS</button></div>
   </li>`;
 }
 
 $('#list').addEventListener('click', (e) => {
   if (e.target.closest('a')) return;
   const li = e.target.closest('.card');
-  if (li) openDetail(S.rows[+li.dataset.n]);
+  if (li) openDetail(S.rows[+li.dataset.n], !!e.target.closest('[data-calc]'));
 });
 
-function openDetail({ j, ref }) {
+function openDetail({ j, ref }, toCalc) {
+  S.detail = { j, ref };
   const yrs = S.data.years;
   const kv = (k, v, raw) => (v ? `<dt>${esc(k)}</dt><dd>${raw ? v : esc(v)}</dd>` : '');
   const urlify = (t) => esc(t).replace(/(https?:\/\/[^\s;]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -248,6 +249,7 @@ function openDetail({ j, ref }) {
       <div class="sub">IF ${fmtIF(ref.if)}${ref.year ? ' · ' + ref.year : ''}</div></div></div>
     <div class="badges" style="margin-top:12px">${subBadge(j)}${j.st ? `<span class="tag">${esc(j.st)}</span>` : ''}${j.ed ? `<span class="tag">${esc(j.ed)}</span>` : ''}</div>
     <div class="d-actions go">${goButton(j)}${j.li && j.i ? `<a class="btn nlm" href="${NLM(j.i)}" target="_blank" rel="noopener noreferrer">Fiche NLM ${EXT}</a>` : ''}</div>
+    <h3 id="calc-h">Points SIGAPS</h3>${calcBlock(j, ref)}
     <h3>Historique</h3>${hist}
     ${estim ? '<p class="warnbox">Certaines informations de soumission / APC sont des estimations ou restent à vérifier : consultez le site de la revue avant de soumettre.</p>' : ''}
     <h3>Soumission &amp; publication</h3>
@@ -255,7 +257,112 @@ function openDetail({ j, ref }) {
     <h3>Fiche</h3>
     <dl class="kv">${kv('Domaine(s)', j.dm.join(' · '))}${kv('Thématique(s)', j.th.join(' · '))}${kv('Indexation MEDLINE', j.st === 'CI' ? 'CI – indexée' : j.st === 'NCI' ? 'NCI – non indexée actuellement' : j.st)}${kv('Édition JCR', j.ed)}${kv('Disciplines WoS', j.dc)}${kv('ISSN', j.is)}${kv('eISSN', j.es)}${kv('NLMid', j.i)}${Object.entries(j.x || {}).map(([k, v]) => kv(k, v)).join('')}${kv('Vérification', j.vf)}${kv('Remarques', j.rm)}${kv('Sources', urlify(j.src), true)}</dl>`;
   $('#detail').showModal();
+  $('#eur-ex').value = eurPrefs().ex;
+  updateCalc();
+  if (toCalc) $('#calc').scrollIntoView({ block: 'center' });
 }
+
+
+// ---------- Calculateur de points SIGAPS ----------
+const fmt2 = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const EUR_DEFAULTS = { pt: 5618, exv: 1853, ret: 10, ex: 'none', open: false };
+const eurPrefs = () => ({ ...EUR_DEFAULTS, ...ls.get('eur', {}) });
+const fmtEur = (v) => v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+
+function calcBlock(j, ref) {
+  // catégories proposées : une par année disponible pour la revue, puis choix libre
+  const opts = [];
+  [...S.data.years].reverse().forEach((y) => {
+    const c = j.y[y] && j.y[y][1];
+    if (c) opts.push(`<option value="${c}" ${ref.year === y && ref.cat === c ? 'selected' : ''}>Année ${y} : catégorie ${c} (${WEIGHTS[c]} pts)</option>`);
+  });
+  const manual = RANKS.map((c) => `<option value="${c}">${c} (${WEIGHTS[c]} pts)</option>`).join('');
+  return `<div id="calc" class="calc">
+    <div class="calc-grid">
+      <label class="field">Catégorie de la revue<select id="calc-cat">${opts.join('')}<optgroup label="Autre catégorie">${manual}</optgroup></select></label>
+      <label class="field">Nombre d'auteurs<input id="calc-n" type="number" min="1" max="500" step="1" value="${S.calcN || 6}" inputmode="numeric"></label>
+      <label class="field">Rang de l'auteur<select id="calc-pos"></select></label>
+    </div>
+    <div id="calc-out" class="calc-out" aria-live="polite"></div>
+    <details class="calc-eur" ${eurPrefs().open ? 'open' : ''}>
+      <summary>Simulation en euros (dotation MERRI, excellence, rétribution)</summary>
+      <div class="calc-grid">
+        <label class="field">Valeur du point SIGAPS (€)<input id="eur-pt" type="number" min="0" step="10" value="${eurPrefs().pt}" inputmode="decimal"></label>
+        <label class="field">Excellence de l'article (citations)<select id="eur-ex">
+          <option value="none">Aucune</option><option value="top20">Top 20 % (1 pt)</option><option value="top10">Top 10 % (3 pts)</option><option value="top1">Top 1 % (8 pts)</option></select></label>
+        <label class="field">Valeur du point d'excellence (€)<input id="eur-exv" type="number" min="0" step="10" value="${eurPrefs().exv}" inputmode="decimal"></label>
+        <label class="field">Rétribution (% de la dotation)<input id="eur-ret" type="number" min="0" max="100" step="1" value="${eurPrefs().ret}" inputmode="decimal"></label>
+      </div>
+      <div id="eur-out" class="eur-out"></div>
+    </details>
+  </div>`;
+}
+
+function updateCalc() {
+  const box = $('#calc');
+  if (!box) return;
+  let n = Math.floor(+$('#calc-n').value);
+  const posSel = $('#calc-pos');
+  if (!(n >= 1)) { $('#calc-out').innerHTML = '<p class="hint">Saisissez un nombre d\'auteurs (1 ou plus).</p>'; return; }
+  n = Math.min(n, 500);
+  S.calcN = n;
+  if (posSel.options.length !== n || posSel.dataset.n !== String(n)) {
+    const prev = +posSel.value || 1;
+    posSel.innerHTML = Array.from({ length: n }, (_, i) => `<option value="${i + 1}">${positionLabel(i + 1, n)}</option>`).join('');
+    posSel.dataset.n = String(n);
+    posSel.value = String(Math.min(prev, n));
+  }
+  const cat = $('#calc-cat').value;
+  const pos = +posSel.value;
+  const r = sigapsPoints(cat, n, pos);
+  const coefs = positionCoefs(n);
+  const rows = n <= 12 ? coefs.map((c, i) => [i + 1, c]) : null;
+  const pts = (v) => (v >= 10 ? v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) : fmt2(v));
+  $('#calc-out').innerHTML = `
+    <div class="calc-two">
+      <section class="calc-res merri">
+        <h4>Crédits MERRI</h4>
+        <div class="calc-main"><span class="calc-pts">${fmt2(r.points)}</span><span class="calc-unit">pt${r.points >= 2 ? 's' : ''}</span></div>
+        <p class="calc-formula">Score fractionnaire (depuis 2021) :<br>${r.weight} × ${r.coef} ÷ ${r.sum} = <b>${fmt2(r.points)}</b></p>
+      </section>
+      <section class="calc-res carriere">
+        <h4>Carrière universitaire</h4>
+        <div class="calc-main"><span class="calc-pts">${pts(r.brut)}</span><span class="calc-unit">pt${r.brut >= 2 ? 's' : ''}</span></div>
+        <p class="calc-formula">Ancien calcul, non fractionné :<br>${r.weight} × ${r.coef} = <b>${r.brut}</b></p>
+      </section>
+    </div>
+    <p class="calc-formula">Catégorie ${cat} = ${r.weight} pts ; ${positionLabel(pos, n).toLowerCase()} = coefficient ${r.coef} ; somme des coefficients des ${n} auteur${n > 1 ? 's' : ''} = ${r.sum}.</p>
+    ${rows ? `<table class="hist calc-tab"><thead><tr><th>Rang</th>${rows.map(([p]) => `<th>${p}</th>`).join('')}</tr></thead><tbody>
+      <tr><th>Coef.</th>${rows.map(([, c]) => `<td>${c}</td>`).join('')}</tr>
+      <tr><th>MERRI</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${fmt2((r.weight * c) / r.sum)}</td>`).join('')}</tr>
+      <tr><th>Carrière</th>${rows.map(([p, c]) => `<td class="${p === pos ? 'sel' : ''}">${r.weight * c}</td>`).join('')}</tr></tbody></table>` : ''}
+    <p class="calc-note"><b>MERRI</b> (vérifié) : points = pondération × coefficient de position ÷ somme des coefficients de tous les auteurs ; la somme des points de tous les auteurs d'un article vaut la pondération de la revue. Sources : DGOS, modalités Dotations Socle 2025 (tableaux 1 à 6) ; vade-mecum SIGAPS, CHU de Nîmes (avril 2025).<br>
+    <b>Carrière universitaire</b> (ancien calcul) : pondération × coefficient de position, sans division par la somme des coefficients (même barème de positions, avant-dernier auteur à 3 à partir de 6 auteurs). C'est le numérateur de la formule officielle et c'est le calcul appliqué par le calculateur de these-medecine.fr (source secondaire : je n'ai pas pu consulter de document officiel antérieur à 2021). À confronter avec le barème de votre commission (CNU, faculté).<br>
+    Seules les publications référencées MEDLINE sont valorisées ; la catégorie retenue pour un article est celle que SIGAPS lui attribue. Calcul indicatif, pas le score validé dans SIGAPS.</p>`;
+  updateEur(r, pos);
+}
+
+function updateEur(r, pos) {
+  const num = (id) => Math.max(0, +$(id).value || 0);
+  const prefs = { pt: num('#eur-pt'), exv: num('#eur-exv'), ret: Math.min(100, num('#eur-ret')), ex: $('#eur-ex').value, open: $('.calc-eur').open };
+  ls.set('eur', prefs);
+  const exPoints = EXCELLENCE[prefs.ex];
+  const e = merriEuros({ points: r.points, share: r.coef / r.sum, pointValue: prefs.pt, exPoints, exValue: prefs.exv, retrib: prefs.ret });
+  const row = (label, val, hint) => `<tr><th>${label}${hint ? `<small>${hint}</small>` : ''}</th><td>${fmtEur(val)}</td></tr>`;
+  $('#eur-out').innerHTML = `<table class="eur-tab"><tbody>
+    ${row('Dotation MERRI annuelle', e.annual, `${fmt2(r.points)} pt × ${prefs.pt.toLocaleString('fr-FR')} €`)}
+    ${exPoints ? row('Dotation d\'excellence annuelle', e.excAnnual, `${fmt2(r.coef / r.sum)} × ${exPoints} pts × ${prefs.exv.toLocaleString('fr-FR')} €`) : ''}
+    ${row('Dotation totale', e.total, `${YEARS_MERRI} ans de dotation MERRI${exPoints ? ` + ${YEARS_EXCELLENCE} ans d'excellence` : ''}`)}
+    ${row('Rétribution annuelle', e.retribAnnual, `${prefs.ret} % de la dotation MERRI annuelle`)}
+    ${row('Rétribution totale', e.retribTotal, `${prefs.ret} % de la dotation totale`)}
+    </tbody></table>
+    <p class="calc-note">Pour l'ensemble des auteurs de l'article, la dotation MERRI annuelle représente ${r.weight} pts × ${prefs.pt.toLocaleString('fr-FR')} € = ${fmtEur(r.weight * prefs.pt)}, répartie selon les parts de chaque auteur (puis par établissement). <b>Hypothèses à adapter</b> : la valeur du point est fixée chaque année et n'est pas donnée par les documents DGOS consultés (valeurs par défaut reprises du calculateur these-medecine.fr, non vérifiées : 5 618 € le point, 1 853 € le point d'excellence) ; le % de rétribution dépend de la politique de votre établissement (10 % par défaut, arbitraire). Excellence (DGOS, compartiment d'excellence 2025) : Top 20 % = 1 pt, Top 10 % = 3 pts, Top 1 % = 8 pts selon le percentile de citations <i>de l'article</i> (iCite), quelle que soit la revue, partagés par la même règle fractionnaire. Durées (4 ans de dotation publications, 3 ans d'excellence) : d'après these-medecine.fr (source secondaire ; la DGOS retient les publications des 4 dernières années, et n-2 à n-4 pour l'excellence). La rétribution annuelle porte sur la dotation MERRI annuelle seule, comme dans ce calculateur.</p>`;
+}
+
+$('#detail').addEventListener('input', (e) => { if (e.target.closest('#calc')) updateCalc(); });
+$('#detail').addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.calc-eur')) updateCalc(); }, true);
+$('#detail').addEventListener('change', (e) => { if (e.target.closest('#calc')) updateCalc(); });
 
 // ---------- Filtres ----------
 function pills(name, items, set, cls = '') {

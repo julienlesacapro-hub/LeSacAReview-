@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { parseWorkbook, deriveKey, encryptDataset, decryptDataset, buildIndex, searchIndices, refOf, compareRef, classifySub, norm } from '../core.js';
+import { merriEuros, EXCELLENCE, positionCoefs, sigapsPoints, parseWorkbook, deriveKey, encryptDataset, decryptDataset, buildIndex, searchIndices, refOf, compareRef, classifySub, norm } from '../core.js';
 import { LEXIQUE } from '../lexique.js';
 const XLSX = createRequire(import.meta.url)('../vendor/xlsx.mini.min.js');
 
@@ -49,4 +49,27 @@ const subs = {}; back.journals.forEach((j) => { const c = classifySub(j.so); sub
 console.log('soumission', subs);
 const plos = back.journals.find((j) => j.t === 'PLoS One');
 console.log(plos.li, plos.y[2025], classifySub(plos.so));
+// Points SIGAPS : tableaux 3 et 4 de la DGOS (modalités 2025) et exemples du vade-mecum de Nîmes
+const sums = { 1: 4, 2: 8, 3: 11, 4: 13, 5: 14, 6: 17, 7: 18, 8: 19, 9: 20, 10: 21 };
+for (const [n, sum] of Object.entries(sums)) assert.equal(positionCoefs(+n).reduce((a, b) => a + b, 0), sum, 'somme n=' + n);
+assert.deepEqual(positionCoefs(7), [4, 3, 2, 1, 1, 3, 4]);
+assert.deepEqual(positionCoefs(10), [4, 3, 2, 1, 1, 1, 1, 1, 3, 4]);
+const near = (a, b) => assert(Math.abs(a - b) < 0.001, a + ' ≠ ' + b);
+near(sigapsPoints('A', 6, 1).points / 8, 0.235); near(sigapsPoints('A', 6, 2).points / 8, 0.176); near(sigapsPoints('A', 6, 3).points / 8, 0.118);
+near((sigapsPoints('A', 6, 1).points + sigapsPoints('A', 6, 2).points + sigapsPoints('A', 6, 3).points), 4.2353); // exemple DGOS
+near(sigapsPoints('D', 6, 1).points, 3 * 4 / 17); near(sigapsPoints('D', 6, 1).points + sigapsPoints('D', 6, 2).points, 3 * 7 / 17); // exemple OTSR
+near(sigapsPoints('A+', 1, 1).points, 14); near(sigapsPoints('NC', 2, 2).points, 0.5);
+for (const n of [1, 2, 3, 4, 5, 6, 9, 30]) near(Array.from({ length: n }, (_, i) => sigapsPoints('B', n, i + 1).points).reduce((a, b) => a + b, 0), 6); // la somme des auteurs = pondération
+// Simulation en euros (formules du calculateur these-medecine.fr ; barème d'excellence DGOS 2025 : 1 / 3 / 8)
+assert.deepEqual(EXCELLENCE, { none: 0, top20: 1, top10: 3, top1: 8 });
+{
+  const r = sigapsPoints('A', 6, 1); // 8 × 4 / 17
+  const e = merriEuros({ points: r.points, share: r.coef / r.sum, pointValue: 5618, exPoints: 8, exValue: 1853, retrib: 10 });
+  near(e.annual, (8 * 4 / 17) * 5618); near(e.excAnnual, (4 / 17) * 8 * 1853); near(e.total, 4 * e.annual + 3 * e.excAnnual);
+  near(e.retribAnnual, e.annual / 10); near(e.retribTotal, e.total / 10);
+  // la somme sur tous les auteurs redonne pondération × valeur du point (et 8 points d'excellence au total)
+  let a = 0, x = 0;
+  for (let p = 1; p <= 6; p++) { const q = sigapsPoints('A', 6, p); const m = merriEuros({ points: q.points, share: q.coef / q.sum, pointValue: 100, exPoints: 8, exValue: 10, retrib: 0 }); a += m.annual; x += m.excAnnual; }
+  near(a, 800); near(x, 80);
+}
 console.log('OK');
